@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coil Stock Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plant-floor working tool, calm and exact, Hinglish labels like the sheet
+   IDEA: a yard ledger + dispatch challan: every coil a tagged row, every truck a challan
+   PICTURE: the full stock ledger (all INWARD columns) and a dispatch desk with picker + tray
+   COLOUR and TYPE: aluminium ground, black ink, orange #ff4f00 for action and 60+ day coils; Geist
+   LAYOUT: top bar with tabs, KPI strip, one working panel per tab, sticky coil column, stacks on phone */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#ececec);--mut:light-dark(#5d6168,#a0a4ab);--line:light-dark(#d4d6da,#2e3135);--acc:#ff4f00;--accs:light-dark(#fff1e9,#3a1d10);--ok:light-dark(#0d7a4f,#4fd39a);--oks:light-dark(#e6f6ee,#10291d);--bad:light-dark(#c0261b,#ff7a6e);--sel:light-dark(#fff7d6,#3a3210)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+header{background:light-dark(#111,#0b0c0d);color:#f2f2f2;padding:14px max(3vw,16px) 0}
+.top{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;margin:0;font-weight:700}h1 b{color:var(--acc)}
+.asof{font-size:13px;color:#b5b8bd}
+nav{display:flex;gap:2px;overflow-x:auto;margin-top:10px}
+nav button{flex:none;background:none;border:0;color:#c9ccd1;font:500 15px Geist,sans-serif;padding:12px 16px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer}
+nav button[aria-selected=true]{color:#fff;border-color:var(--acc)}
+nav button i{font-style:normal;background:var(--acc);color:#fff;border-radius:20px;padding:0 7px;font-size:12px;margin-left:6px}
+main{max-width:1500px;margin:0 auto;padding:18px max(3vw,16px) 40px}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:4px 0 14px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.k small{display:block;color:var(--mut);font-size:13px}.k strong{font-size:clamp(20px,2.6vw,28px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.k.hot{background:var(--accs);border-color:var(--acc)}.k.hot strong{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:12px;align-items:end}
+.tools .wide{grid-column:span 2}
+@media(max-width:600px){.tools{grid-template-columns:1fr 1fr}.tools .wide{grid-column:1/-1}}
+label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+input,select,textarea{font:16px Geist,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px;width:100%}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;accent-color:var(--acc);margin:0;cursor:pointer}
+td input{min-height:36px;padding:5px 8px;font-size:15px;width:96px}
+td input.w{width:110px}
+textarea{min-height:140px;font-size:14px;font-family:ui-monospace,monospace}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn{font:600 15px Geist,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;white-space:nowrap}
+.btn.ghost{background:none;color:var(--ink)}.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}.btn.warn{border-color:var(--bad);color:var(--bad);background:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{justify-content:space-between}
+.tbl{max-height:68vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--card);z-index:2}
+th[data-s]{cursor:pointer}th[data-s]:hover{color:var(--ink)}th .ar{color:var(--acc)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--card)}
+.st{position:sticky;left:0;z-index:1;box-shadow:inset -1px 0 var(--line)}th.st{z-index:3}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.e{color:var(--mut)}
+tr.old td{background:var(--accs)}tr.old td.st{box-shadow:inset 4px 0 var(--acc),inset -1px 0 var(--line)}
+tr.on td{background:var(--sel)}tr.done td{color:var(--mut)}
+tr.ck{cursor:pointer}tr.no td{color:var(--mut)}
+tfoot td{font-weight:700;position:sticky;bottom:0;border-top:2px solid var(--line)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--line);color:var(--ink)}
+.tag.o{background:var(--acc);color:#fff}.tag.g{background:var(--ok);color:#fff}.tag.r{background:var(--bad);color:#fff}
+.msg{font-size:14px;margin:10px 0;padding:10px 12px;border-radius:8px;display:none}
+.msg.ok{display:block;background:var(--oks);color:var(--ok)}.msg.bad{display:block;background:light-dark(#fdecea,#2e1412);color:var(--bad)}.msg.info{display:block;background:var(--accs);color:var(--ink);border:1px solid var(--acc)}
+.map{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;font-size:13px}
+.map span{background:var(--bg);border-radius:6px;padding:4px 10px}.map b{color:var(--acc)}.map .x{color:var(--mut);text-decoration:line-through}
+.note{font-size:13px;color:var(--mut)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;width:340px;white-space:normal}.chips span{white-space:nowrap;background:var(--bg);border-radius:4px;padding:1px 6px;font-size:12px;color:var(--ink)}.chips span i{font-style:normal;color:var(--mut)}
+.disp{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;background:var(--card)}
+.disp>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px;cursor:pointer;list-style:none}
+.disp>summary::-webkit-details-marker{display:none}.disp .in{padding:0 14px 14px}.disp.cx{opacity:.6}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.bars .r{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:14px;padding:4px 0;cursor:pointer}
+.bars .t{height:14px;background:var(--line);border-radius:3px;overflow:hidden;display:flex}.bars .t span{background:#555b63}.bars .t span.o{background:var(--acc)}
+.bars .n{text-align:right;font-variant-numeric:tabular-nums}.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{padding:28px;text-align:center}
+.step{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;font-size:14px;margin-right:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:var(--card);flex-wrap:wrap}
+.seg label{flex-direction:row;display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;padding:6px 12px;border-radius:7px;cursor:pointer;min-height:40px}
+.seg label:has(input:checked){background:var(--ink);color:var(--bg)}.seg input{position:absolute;opacity:0;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}.bars .r{grid-template-columns:minmax(0,7em) minmax(0,1fr) 5em}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>Standard Group · Coil Stock <b>Portal</b></h1><span class="asof"><span id="asof"></span> · <span id="sync">Data load ho raha hai…</span></span></div>
+  <nav id="tabs">
+    <button data-t="stock" aria-selected="true">Stock</button>
+    <button data-t="disp">Dispatch<i id="cartN" hidden></i></button>
+    <button data-t="reg">Dispatch register</button>
+    <button data-t="imp">Excel import</button>
+    <button data-t="sum">Summary</button>
+  </nav>
+</header>
+<main>
+
+<!-- ================= STOCK ================= -->
+<section id="stock" class="pg">
+  <h2 id="sTitle">Coil-wise stock</h2>
+  <div class="kpis" id="kp"></div>
+  <div class="msg" id="sGap"></div>
+  <div class="card">
+    <div class="tools">
+      <label class="wide">Search (coil / party / size / truck)<input id="fQ" placeholder="KC/23, 0.60X1220…"></label>
+      <label>Party<select id="fP"></select></label>
+      <label>Item / type<select id="fI"></select></label>
+      <label>Thickness<select id="fTh"></select></label>
+      <label>Width<select id="fW"></select></label>
+      <label>Packing<select id="fPk"></select></label>
+      <label>Job / work type<select id="fJ"></select></label>
+      <label>Location<select id="fL"></select></label>
+      <label>Ageing<select id="fA"><option value="0">Sab</option><option value="30">30+ din</option><option value="60">60+ din</option><option value="90">90+ din</option></select></label>
+      <label>Status<select id="fSt"><option value="live">Stock mein</option><option value="part">Part dispatch hue</option><option value="done">Poore dispatch</option><option value="all">Sab coils</option></select></label>
+    </div>
+    <div class="row sp" style="margin-bottom:10px"><span class="note" id="fInfo"></span><span class="row"><button class="btn ghost sm" id="fClr">Filter hatao</button><button class="btn ghost sm" id="sCopy">Excel ke liye copy</button><button class="btn ghost sm" id="sCsv" hidden>CSV download</button></span></div>
+    <div class="msg" id="sM"></div>
+    <div class="tbl" id="sT"></div>
+  </div>
+</section>
+
+<!-- ================= DISPATCH ================= -->
+<section id="disp" class="pg" hidden>
+  <h2 id="dTitle">Dispatch: ek challan, kai coils</h2>
+  <div class="msg" id="dM"></div>
+  <div class="card" id="dDone" hidden></div>
+  <div class="card">
+    <h3><span class="step">1</span>Coils chuno</h3>
+    <div class="tools">
+      <label>Party<select id="dP"></select></label>
+      <label class="wide">Search coil / size<input id="dQ" placeholder="KC/23 ya 0.60X1220"></label>
+      <label>Item / type<select id="dI"></select></label>
+      <label>Job type<select id="dJ"></select></label>
+      <label>Packing<select id="dPk"></select></label>
+    </div>
+    <div class="row sp" style="margin-bottom:8px"><span class="note" id="dInfo"></span><span class="row"><label class="row" style="flex-wrap:nowrap"><input id="dAdd" placeholder="Coil no. likho: KC/23, KC/24" style="width:240px"></label><button class="btn sm" id="dAddB">Tray mein jodo</button><button class="btn ghost sm" id="dAll">Dikhe hue sab tray mein</button></span></div>
+    <div class="tbl" id="dT" style="max-height:340px"></div>
+  </div>
+  <form id="dForm">
+    <div class="card">
+      <h3><span class="step">2</span>Challan / truck details (saare coils ke liye)</h3>
+      <div class="form">
+        <label>Dispatch date<input type="date" id="hD" required></label>
+        <label>Truck no.<input id="hT" placeholder="MH46CL1508"></label>
+        <label>Challan no.<input id="hC"></label>
+        <label>Job card no.<input id="hJc"></label>
+        <label>SO no.<input id="hSo"></label>
+        <label>Invoice no.<input id="hInv"></label>
+        <label>Remarks<input id="hRm"></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row sp"><h3 style="margin:0"><span class="step">3</span><span id="cTitle">Tray khaali hai</span></h3><button type="button" class="btn ghost sm" id="cClr" hidden>Tray khaali karo</button></div>
+      <p class="note" id="cWarn">Upar list mein coil pe click karo. Inward ki saari details (party, item, size, grade, packing, job type, job rate, location, truck, date) apne aap aa jaayengi.</p>
+      <div class="tbl" id="cWrap" hidden><table><thead><tr><th class="st">Coil</th><th>Inward se auto</th><th class="n">Balance MT</th><th>Dispatch net MT</th><th>Output size</th><th>Kata MT</th><th>Packing</th><th>Job type</th><th>Job rate</th><th>Trimming MT</th><th>Scrap MT</th><th>Packing KG</th><th>Pallet rate</th><th>Pallet A/C</th><th class="n">Bachega MT</th><th></th></tr></thead><tbody id="cRows"></tbody><tfoot><tr><td class="st" id="cF1"></td><td></td><td class="n" id="cF2"></td><td class="n" id="cF3"></td><td></td><td class="n" id="cF5"></td><td colspan="8"></td><td class="n" id="cF4"></td><td></td></tr></tfoot></table></div>
+      <div class="row sp" style="margin-top:12px"><span class="note">Weight = balance rehne do to coil poora nikal jayega. Part ke liye weight badlo; "Full" se wapas poora.</span><button class="btn acc" id="dSave" disabled>Dispatch save karo</button></div>
+    </div>
+  </form>
+</section>
+
+<!-- ================= REGISTER ================= -->
+<section id="reg" class="pg" hidden>
+  <h2 id="rTitle">Dispatch register</h2>
+  <div class="card">
+    <div class="tools">
+      <label class="wide">Search (challan / truck / party / coil)<input id="rQ"></label>
+      <label>From<input type="date" id="rF"></label>
+      <label>To<input type="date" id="rTo"></label>
+      <label>Status<select id="rS"><option value="ok">Active</option><option value="cx">Cancelled</option><option value="all">Sab</option></select></label>
+    </div>
+    <div class="row sp"><span class="note" id="rInfo"></span><span class="row"><button class="btn ghost sm" id="rCopy">OUTWARD format copy (B–Z)</button><button class="btn ghost sm" id="rCsv" hidden>CSV download</button></span></div>
+    <div class="msg" id="rM"></div>
+  </div>
+  <div id="rList"></div>
+</section>
+
+<!-- ================= IMPORT ================= -->
+<section id="imp" class="pg" hidden>
+  <h2>Excel import: INWARD / stock aur OUTWARD</h2>
+  <div class="card">
+    <p class="note" style="margin-top:0">Excel mein <b>header row ke saath</b> rows copy karo (Ctrl+C) aur yahan paste karo (Ctrl+V). INWARD sheet ke saare columns (A–U) pehchane jaate hain: Entry No, Date, Party Name, Item, Coil No, Input Size, Truck No, Net / Gross / Kata Weight, Packing Type, Job Type, Job Rate, Location, Job Order No, Kata Verified. OUTWARD sheet paste karoge to har row ka coil stock se ghatega aur challan-wise register mein judega.</p>
+    <div class="row" style="margin-bottom:10px"><span class="note">Ye data kya hai?</span><div class="seg"><label><input type="radio" name="kind" value="auto" checked>Auto pehchano</label><label><input type="radio" name="kind" value="in">INWARD / stock</label><label><input type="radio" name="kind" value="out">OUTWARD</label></div></div>
+    <textarea id="pT" placeholder="ENTRY NO	DATE	PARTY NAME	ITEM	COIL NO.	INPUT SIZE	TRUCK NO.	NET WEIGHT (MT)	…	PACKING TYPE	JOB TYPE	JOB RATE	LOCATION"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" id="pC">Check karo</button><button class="btn ghost" id="pX">Saaf karo</button><button class="btn ghost" id="seedB">Pichla preview stock load karo</button></div>
+    <div class="msg" id="pM"></div>
+    <div id="pMap"></div>
+    <div id="pGo" hidden>
+      <div class="row" style="margin:10px 0" id="pModes">
+        <div class="seg"><label><input type="radio" name="pmode" value="merge" checked>Naye jodo + purane coils ki details bharo</label><label><input type="radio" name="pmode" value="add">Sirf naye coils jodo</label><label><input type="radio" name="pmode" value="rep">Poora stock replace karo</label></div>
+      </div>
+      <div class="row" style="margin-bottom:10px"><button class="btn acc" id="pDo"></button></div>
+      <div class="tbl" id="pTbl" style="max-height:380px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SUMMARY ================= -->
+<section id="sum" class="pg" hidden>
+  <h2 id="uTitle">Stock summary</h2>
+  <div class="grid2">
+    <div class="card"><h3>Party-wise balance (orange = 60+ din)</h3><p class="note">Party pe click karo, uska stock khulega.</p><div class="bars" id="uP"></div></div>
+    <div class="card"><h3>Item × job type (MT)</h3><div class="tbl" id="uI" style="max-height:none"></div></div>
+  </div>
+  <div class="card"><h3>Party-wise table</h3><div class="tbl" id="uT"></div></div>
+</section>
+<p class="note" id="foot"></p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r3=n=>Math.round((+n||0)*1000)/1000;
+const f3=n=>r3(n).toLocaleString('en-IN',{minimumFractionDigits:3,maximumFractionDigits:3});
+const x3=n=>r3(n).toFixed(3);
+const num=s=>{const v=parseFloat(String(s??'').replace(/,/g,''));return isNaN(v)?0:v};
+const norm=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
+const today=new Date();today.setHours(0,0,0,0);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const TODAY=iso(today);
+const dmy=s=>s?s.split('-').reverse().join('-'):'';
+const age=s=>{if(!s)return null;const[y,m,d]=s.split('-').map(Number);return Math.round((today-new Date(y,m-1,d))/864e5)};
+const MON={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+function pd(s){s=String(s||'').trim().toUpperCase();let d,m,y,x;
+  if(/^\d{5}(\.\d+)?$/.test(s))return iso(new Date(1899,11,30+Math.floor(+s)));
+  if(x=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))[y,m,d]=[x[1],x[2],x[3]];
+  else if(x=s.match(/^(\d{1,2})[.\/\- ](\d{1,2}|[A-Z]{3})[A-Z]*[.\/\- ,]*(\d{2,4})/))[d,m,y]=[x[1],MON[x[2]]||x[2],x[3]];
+  else return'';
+  y=String(y).length===2?'20'+y:String(y);m=+m;d=+d;if(!(m>=1&&m<=12&&d>=1&&d<=31))return'';
+  return`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+function dims(s){const x=String(s||'').match(/(\d*\.?\d+)\s*[X*×]\s*(\d+(?:\.\d+)?)/i);return x?[String(+x[1]),String(+x[2])]:['','']}
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function msg(id,t,kind){const m=$(id);m.className='msg '+(kind===1?'ok':kind==='i'?'info':'bad');m.textContent=t}
+function hide(id){$(id).className='msg'}
+
+const S={chunks:new Map(),coils:[],byK:new Map(),disp:[],cart:new Map(),sort:{k:'d',dir:1},tab:'stock',stage:null,ready:false};
+const bal=c=>r3(c.n-(c.o||0));
+const CH=250;
+let db=null,dl=null;
+$('asof').textContent='As on '+dmy(TODAY);$('hD').value=TODAY;
+
+/* ---------- storage ---------- */
+async function W(fn){for(let i=0;;i++){try{return await fn()}catch(e){if(i<4&&(e?.code==='resource_exhausted'||e?.code==='unavailable')){await sleep(900*(i+1)+Math.random()*500);continue}throw e}}}
+async function putChunk(id,rows){if(db)await W(()=>db.doc('stock/'+id).set({rows,at:Date.now()}));else S.chunks.set(id,rows)}
+async function delChunk(id){if(db)await W(()=>db.doc('stock/'+id).delete());else S.chunks.delete(id)}
+async function putDisp(o){if(db)await W(()=>db.doc('dispatches/'+o.id).set(o));else S.disp=[o,...S.disp.filter(x=>x.id!==o.id)].sort((a,b)=>b.at-a.at)}
+const sync=t=>$('sync').textContent=t;
+const saved=()=>sync(db?'Saved':'Sirf is page mein (save band)');
+function rebuild(){
+  S.coils=[];[...S.chunks.keys()].sort().forEach(id=>S.chunks.get(id).forEach(r=>S.coils.push({...r,_ch:id})));
+  S.byK=new Map(S.coils.map(c=>[c.k,c]));
+  [...S.cart.keys()].forEach(k=>{const c=S.byK.get(k);if(!c||bal(c)<=0.0005)S.cart.delete(k)});
+}
+const live=()=>S.coils.filter(c=>bal(c)>0.0005);
+
+/* ---------- field definitions (INWARD A–U, OUTWARD A–Z) ---------- */
+const IF=[['e','Entry No.',['ENTRYNO','ENTRY','SRNO','SR','SNO','SERIALNO']],['d','Date',['DATE','INWARDDATE','INDATE','RECDATE','RECEIPTDATE','DATEOFINWARD']],['p','Party Name',['PARTYNAME','PARTY','CUSTOMER','CUSTOMERNAME','CLIENT']],['i','Item',['ITEM','TYPE','MATERIAL','PRODUCT','ITEMTYPE','ITEMNAME']],['c','Coil No.',['COILNO','COILNUMBER','COIL','COILID','BATCHNO']],['s','Input Size',['INPUTSIZE','SIZE','COILSIZE','SPEC','SPECIFICATION']],['th','Thickness',['THICKNESS','THK','THICK','THICKNESSMM']],['w','Width',['WIDTH','WD','WIDTHMM']],['g','Grade',['GRADE','QUALITY']],['t','Truck No.',['TRUCKNO','VEHICLENO','TRUCK']],['n','Net Weight (MT)',['NETWEIGHTMT','NETWEIGHT','NETWT','NETWTMT','WEIGHT','WT','QTY','QUANTITY','INWARDWT','INWARDMT','INWARDWEIGHT']],['gw','Gross Weight (MT)',['GROSSWEIGHTMT','GROSSWEIGHT','GROSSWT','GRWT']],['kw','Kata Weight (MT)',['KATAWEIGHTMT','KATAWEIGHT','WEIGHTKATA','KATAWT','KATA']],['pk','Packing Type',['PACKINGTYPE','TYPEOFPKG','PACKING','PKG','PKGTYPE']],['j','Job Type',['JOBTYPE','JOB','PROCESS','WORKTYPE','WORK','JOBWORK']],['r','Job Rate',['JOBRATE','RATE','SLTCTLRATE']],['l','Location',['LOCATION','LOC','BAY']],['jo','Job Order No.',['JOBORDERNO','JOBORDER','JONO']],['kv','Kata Verified',['KATAVERIFIED','KATACHECKED']],['rm','Remarks',['REMARKS','REMARK']],['b','Balance (MT)',['BALANCE','BALANCEMT','BALWT','BALANCEWT','BALANCEWEIGHT','BALMT','BALANCEQTY','STOCKMT','CLOSING','CLOSINGSTOCK']],['o','Outward (MT)',['OUTWARD','OUTWT','OUTWARDWT','OUTWARDMT','DISPATCHED','OUTMT','DISPATCHMT']]];
+const OF=[['d','Date',['DATE','DISPATCHDATE','OUTDATE']],['p','Party Name',['PARTYNAME','PARTY','CUSTOMER']],['i','Item',['ITEM','TYPE']],['c','Coil No.',['COILNO','COILNUMBER','COIL']],['s','Input Size',['INPUTSIZE']],['os','Output Size',['OUTPUTSIZE','SIZE','CUTSIZE']],['t','Truck No.',['TRUCKNO','VEHICLENO','TRUCK']],['n','Net Weight (MT)',['NETWEIGHTMT','NETWEIGHT','NETWT','WEIGHT','QTY']],['kw','Kata Weight (MT)',['KATAWEIGHTMT','KATAWEIGHT','WEIGHTKATA','KATAWT']],['pk','Packing Type',['PACKINGTYPE','TYPEOFPKG','PACKING','PKG']],['j','Job Type',['JOBTYPE','PROCESS','JOB']],['jc','Job Card No.',['JOBCARDNO','JOBCARD']],['ch','Challan No.',['CHALLANNO','CHALLAN','DCNO']],['r','Job Rate',['JOBRATESLTCTL','SLTCTLRATE','JOBRATE','RATE']],['tr','Trimming / End Cut (MT)',['TRIMMINGENDCUTMT','TRIMMINGENDCUTINMT','TRIMMING','ENDCUT']],['sc','Scrap (MT)',['SCRAPMT','SCRAPINMT','SCRAP']],['pw','Packing Weight (KG)',['PACKINGWEIGHTKG','PACKINGINKG','PACKINGWEIGHT','PACKINGWT']],['pr','Pallet / Packing Rate',['PALLETPACKINGRATE','PALLETRATE','PACKINGRATE']],['so','SO No.',['SONO','SO']],['pa','Pallet A/C',['PALLETAC']],['inv','Invoice No.',['INVOICENO','INVOICE','BILLNO']],['rm','Remarks',['REMARKS','REMARK']]];
+const TXT=['e','p','i','c','s','th','w','g','t','pk','j','r','l','jo','kv','rm'];
+
+/* ---------- tabs ---------- */
+function tab(t){S.tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.pg').forEach(p=>p.hidden=p.id!==t);if(t==='disp')cart();render()}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)});
+function render(){
+  if(!S.ready)return;
+  $('cartN').hidden=!S.cart.size;$('cartN').textContent=S.cart.size;
+  ({stock,disp:picker,reg,sum,imp:()=>{}})[S.tab]();if(S.tab==='disp')cartTot();
+}
+function kpis(){
+  const A=live(),mt=A.reduce((a,c)=>a+bal(c),0),O=A.filter(c=>age(c.d)>60),omt=O.reduce((a,c)=>a+bal(c),0);
+  const td=S.disp.filter(x=>x.st!=='cx'&&x.d===TODAY),tmt=td.reduce((a,x)=>a+x.tot,0);
+  $('kp').innerHTML=[['Stock balance (MT)',f3(mt)],['Coils in stock',A.length],['Parties',new Set(A.map(c=>c.p)).size],['60+ din (MT)',f3(omt),1,O.length+' coils'],['Aaj dispatch (MT)',f3(tmt),0,td.length+' challan']].map(k=>`<div class="k${k[2]?' hot':''}"><small>${k[0]}</small><strong>${esc(k[1])}</strong>${k[3]?`<small>${esc(k[3])}</small>`:''}</div>`).join('');
+}
+function opts(el,vals,all){const v=el.value,html=`<option value="">${all}</option>`+vals.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html;el.value=vals.includes(v)?v:''}}
+const uniq=(A,f)=>[...new Set(A.map(c=>String(c[f]??'')).filter(Boolean))].sort((a,b)=>isNaN(a)||isNaN(b)?a.localeCompare(b):a-b);
+
+/* ---------- STOCK (view only, all inward columns) ---------- */
+const FS=[['fP','p','Saari parties'],['fI','i','Sab'],['fTh','th','Sab'],['fW','w','Sab'],['fPk','pk','Sab'],['fJ','j','Sab'],['fL','l','Sab']];
+const SC=[['c','Coil no.'],['p','Party Name'],['d','Inward date'],['age','Din','n'],['i','Item'],['s','Input size'],['th','Thk','n'],['w','Width','n'],['g','Grade'],['t','Truck no.'],['n','Net MT','n'],['gw','Gross MT','n'],['kw','Kata MT','n'],['kd','Kata − Net','n'],['pk','Packing'],['j','Job type'],['r','Job rate','n'],['l','Location'],['jo','Job order no.'],['kv','Kata verified'],['e','Entry no.'],['rm','Remarks'],['o','Dispatched MT','n'],['b','Balance MT','n']];
+const ALWAYS=new Set(['c','p','d','age','n','o','b']);
+const NUMF=new Set(['n','gw','kw','kd','o','b']);
+function val(c,k){if(k==='age')return age(c.d);if(k==='b')return bal(c);if(k==='o')return c.o||0;if(k==='kd')return c.kw?r3(c.kw-c.n):'';return c[k]??''}
+function cell(c,k){const v=val(c,k);if(k==='d')return dmy(v);if(k==='age')return v==null?'':v>60?`<span class="tag o">${v}</span>`:v;if(k==='b')return v<=0.0005?'<span class="tag g">Nikal gaya</span>':`<b>${f3(v)}</b>`;if(k==='c')return`<b>${esc(v)}</b>`;if(NUMF.has(k))return v===''||(k!=='o'&&!v)?'':(k==='o'&&!v?'–':f3(v));return esc(v)}
+function filtered(){
+  const q=$('fQ').value.trim().toUpperCase(),a=+$('fA').value,st=$('fSt').value,fv=FS.map(([id,f])=>[f,$(id).value]).filter(x=>x[1]);
+  return S.coils.filter(c=>{const b=bal(c);
+    if(st==='live'&&b<=0.0005)return false;if(st==='done'&&b>0.0005)return false;if(st==='part'&&!(b>0.0005&&c.o>0.0005))return false;
+    if(a&&!(age(c.d)>a))return false;for(const[f,v]of fv)if(String(c[f]??'')!==v)return false;
+    return!q||[c.c,c.p,c.s,c.g,c.t,c.jo,c.e].join(' ').toUpperCase().includes(q)});
+}
+function stock(){
+  kpis();const base=$('fSt').value==='live'?live():S.coils;FS.forEach(([id,f,all])=>opts($(id),uniq(base,f),all));
+  const A=filtered(),{k,dir}=S.sort;A.sort((x,y)=>{let a=val(x,k),b=val(y,k);if(a==null)a=-1;if(b==null)b=-1;if(!isNaN(a)&&!isNaN(b)&&a!==''&&b!==''){a=+a;b=+b}return(a<b?-1:a>b?1:0)*dir});
+  const mt=A.reduce((s,c)=>s+bal(c),0),LIM=2000,show=A.slice(0,LIM);
+  $('sTitle').textContent=S.coils.length?`Saara stock ek jagah: ${A.length} coils · ${f3(mt)} MT`:'Stock abhi khaali hai';
+  if(!S.coils.length){hide('sGap');$('fInfo').textContent='';$('sT').innerHTML=`<div class="empty"><h3>Pehli baar? INWARD sheet paste karo</h3><p class="note">Excel import tab mein apni INWARD sheet (header ke saath) paste karo.</p><button class="btn acc" data-go="imp">Excel import kholo</button></div>`;return}
+  const cols=SC.filter(([f])=>ALWAYS.has(f)||A.some(c=>{const v=val(c,f);return v!==''&&v!=null&&v!==0})),empty=SC.filter(x=>!cols.includes(x)&&!['kd'].includes(x[0]));
+  const lv=live(),blankCoils=lv.filter(c=>!c.i&&!c.s&&!c.pk).length;
+  if(blankCoils){msg('sGap',`${blankCoils} coils mein Item, Size, Packing jaise inward columns khaali hain (ye pichle preview data se aaye the, usmein ye columns the hi nahi). Excel import tab mein apni INWARD sheet (A–U, header ke saath) paste karo aur "Naye jodo + purane coils ki details bharo" chuno: saare columns bhar jayenge, balance aur dispatch waise hi rahenge.`,'i');$('sGap').insertAdjacentHTML('beforeend',' <button class="btn sm acc" data-go="imp">Import kholo</button>')}else hide('sGap');
+  $('fInfo').textContent=(A.length>LIM?`Pehle ${LIM} coils dikh rahe hain. `:'')+(empty.length?`Khaali columns chhupaye: ${empty.map(x=>x[1]).join(', ')}.`:'Header pe click karke sort karo.');
+  $('sT').innerHTML=`<table><thead><tr>${cols.map(([f,t,n],i)=>`<th data-s="${f}" class="${n||''}${i?'':' st'}">${t}${k===f?`<span class="ar"> ${dir>0?'▲':'▼'}</span>`:''}</th>`).join('')}</tr></thead><tbody>${show.map(c=>{const a=age(c.d),dn=bal(c)<=0.0005;return`<tr class="${dn?'done':a>60?'old':''}">${cols.map(([f,,n],i)=>`<td class="${n||''}${i?'':' st'}">${cell(c,f)}</td>`).join('')}</tr>`}).join('')}</tbody><tfoot><tr>${cols.map(([f,,n],i)=>`<td class="${n||''}${i?'':' st'}">${i===0?A.length+' coils':f==='n'?f3(A.reduce((s,c)=>s+c.n,0)):f==='o'?f3(A.reduce((s,c)=>s+(c.o||0),0)):f==='b'?f3(mt):''}</td>`).join('')}</tr></tfoot></table>`;
+}
+['fQ','fA','fSt',...FS.map(x=>x[0])].forEach(id=>$(id).addEventListener('input',stock));
+$('fClr').addEventListener('click',()=>{$('fQ').value='';$('fA').value='0';$('fSt').value='live';FS.forEach(([id])=>$(id).value='');stock()});
+$('sT').addEventListener('click',e=>{const th=e.target.closest('th[data-s]');if(th){const k=th.dataset.s;S.sort=S.sort.k===k?{k,dir:-S.sort.dir}:{k,dir:1};stock()}});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)tab(g.dataset.go)});
+
+/* ---------- copy / csv ---------- */
+const csvq=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+async function copy(text,mid,label){try{await navigator.clipboard.writeText(text);msg(mid,label+' copy ho gaya. Excel mein Ctrl+V karo.',1)}catch{msg(mid,'Copy nahi hua (browser ne roka). CSV download use karo.')}}
+async function save(name,rows,mid){if(!dl)return;try{await dl.save({filename:name,data:rows.map(r=>r.map(csvq).join(',')).join('\n')});msg(mid,name+' download ho gaya.',1)}catch(e){if(e?.code!=='declined')msg(mid,'Download nahi hua: '+(e?.message||''))}}
+const SH=SC.map(x=>x[1]);
+const srow=c=>SC.map(([f])=>{const v=val(c,f);return f==='d'?dmy(v):NUMF.has(f)&&v!==''?x3(v):v??''});
+$('sCopy').addEventListener('click',()=>copy([SH,...filtered().map(srow)].map(r=>r.join('\t')).join('\n'),'sM','Filtered stock'));
+$('sCsv').addEventListener('click',()=>save(`Stock ${TODAY}.csv`,[SH,...filtered().map(srow)],'sM'));
+
+/* ---------- DISPATCH: picker ---------- */
+const DF=[['dP','p','Saari parties'],['dI','i','Sab'],['dJ','j','Sab'],['dPk','pk','Sab']];
+function pickList(){const q=$('dQ').value.trim().toUpperCase(),fv=DF.map(([id,f])=>[f,$(id).value]).filter(x=>x[1]);
+  return live().filter(c=>{for(const[f,v]of fv)if(String(c[f]??'')!==v)return false;return!q||[c.c,c.s,c.g].join(' ').toUpperCase().includes(q)}).sort((a,b)=>(a.d||'')<(b.d||'')?-1:1)}
+function picker(){
+  const L=live();DF.forEach(([id,f,all])=>opts($(id),uniq(L,f),all));
+  const A=pickList(),show=A.slice(0,500);
+  $('dInfo').textContent=`${A.length} coils · ${f3(A.reduce((s,c)=>s+bal(c),0))} MT (purane pehle). Row pe click = tray mein / bahar.`;
+  $('dT').innerHTML=A.length?`<table><thead><tr><th class="st">Coil</th><th>Party</th><th>Item</th><th>Input size</th><th>Grade</th><th>Packing</th><th>Job type</th><th>Loc</th><th>Inward date</th><th class="n">Din</th><th class="n">Balance MT</th></tr></thead><tbody>${show.map(c=>{const on=S.cart.has(c.k),a=age(c.d);return`<tr class="ck ${on?'on':a>60?'old':''}" data-k="${esc(c.k)}"><td class="st"><input type="checkbox" ${on?'checked':''} aria-label="${esc(c.c)}" style="vertical-align:middle;margin-right:8px"><b>${esc(c.c)}</b></td><td>${esc(c.p)}</td><td>${esc(c.i)}</td><td>${esc(c.s)}</td><td>${esc(c.g)}</td><td>${esc(c.pk)}</td><td>${esc(c.j)}</td><td>${esc(c.l)}</td><td>${dmy(c.d)}</td><td class="n">${a??''}</td><td class="n"><b>${f3(bal(c))}</b></td></tr>`}).join('')}</tbody></table>`:'<div class="empty note">Is filter mein stock nahi hai.</div>';
+}
+['dQ',...DF.map(x=>x[0])].forEach(id=>$(id).addEventListener('input',picker));
+$('dT').addEventListener('click',e=>{const tr=e.target.closest('tr[data-k]');if(!tr)return;e.preventDefault();const c=S.byK.get(tr.dataset.k);if(!c)return;S.cart.has(c.k)?S.cart.delete(c.k):addCart(c);$('dDone').hidden=true;cart();render()});
+$('dAll').addEventListener('click',()=>{pickList().slice(0,500).forEach(addCart);cart();render()});
+function addCart(c){if(c&&bal(c)>0.0005&&!S.cart.has(c.k))S.cart.set(c.k,{w:x3(bal(c)),os:'',kw:'',pk:c.pk||'',j:c.j||'',r:c.r||'',tr:'',sc:'',pw:'',pr:'',pa:''})}
+$('dAddB').addEventListener('click',()=>{const L=$('dAdd').value.split(/[,\n\t]+/).map(s=>s.trim().toUpperCase()).filter(Boolean);if(!L.length)return;
+  const bad=[],amb=[];let n=0;const P=$('dP').value;
+  L.forEach(x=>{let m=live().filter(c=>c.c.toUpperCase()===x);if(m.length>1&&P)m=m.filter(c=>c.p===P);if(!m.length)bad.push(x);else if(m.length>1)amb.push(x);else{addCart(m[0]);n++}});
+  $('dAdd').value='';cart();render();msg('dM',`${n} coils tray mein jude.`+(bad.length?` Stock mein nahi mile: ${bad.join(', ')}.`:'')+(amb.length?` Ek se zyada party mein hain, upar Party chuno: ${amb.join(', ')}.`:''),bad.length||amb.length?0:1)});
+$('dAdd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('dAddB').click()}});
+
+/* ---------- DISPATCH: tray ---------- */
+const ED=[['w','w','number'],['os',''],['kw','','number'],['pk','','','pkL'],['j','','','jL'],['r',''],['tr','','number'],['sc','','number'],['pw','','number'],['pr',''],['pa','']];
+function cart(){
+  const E=[...S.cart].map(([k,x])=>[S.byK.get(k),x]).filter(e=>e[0]);
+  $('cWrap').hidden=!E.length;$('cClr').hidden=!E.length;$('dSave').disabled=!E.length;
+  if(!E.length){$('cTitle').textContent='Tray khaali hai';$('cWarn').textContent='Upar list mein coil pe click karo. Inward ki saari details (party, item, size, grade, packing, job type, job rate, location, truck, date) apne aap aa jaayengi.';$('dSave').textContent='Dispatch save karo';return}
+  $('cRows').innerHTML=E.map(([c,x])=>{const a=age(c.d);return`<tr data-k="${esc(c.k)}"><td class="st"><b>${esc(c.c)}</b><br><small class="note">${esc(c.p)}</small></td>
+    <td><div class="chips">${[['Item',c.i],['Size',c.s],['Grade',c.g],['Loc',c.l],['In truck',c.t],['Inward',dmy(c.d)+(a!=null?` (${a} din)`:'')],['In net',c.n?x3(c.n):''],['Job order',c.jo]].filter(z=>z[1]).map(z=>`<span><i>${z[0]}</i> ${esc(z[1])}</span>`).join('')}</div></td>
+    <td class="n">${f3(bal(c))}</td>
+    ${ED.map(([f,cls,type,list])=>`<td>${f==='w'?'<div class="row" style="flex-wrap:nowrap;gap:4px">':''}<input ${type?`type="${type}" step="0.001" min="0"`:''} ${list?`list="${list}"`:''} class="${cls}" value="${esc(x[f])}" data-f="${f}" aria-label="${f} ${esc(c.c)}">${f==='w'?'<button type="button" class="btn ghost sm" data-full="1">Full</button></div>':''}</td>`).join('')}
+    <td class="n" data-left></td><td><button type="button" class="btn ghost sm" data-x="1" aria-label="Hatao">✕</button></td></tr>`}).join('')+
+    `<datalist id="pkL">${[...new Set(S.coils.map(c=>c.pk).filter(Boolean).concat(['MP','HDPE','PALLET']))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist><datalist id="jL">${[...new Set(S.coils.map(c=>c.j).filter(Boolean).concat(['CTL','SLT','LDG']))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`;
+  const P=[...new Set(E.map(e=>e[0].p))];
+  $('cWarn').innerHTML=P.length>1?`<span class="tag r">Dhyan do</span> Tray mein ${P.length} alag parties ke coils hain: ${P.map(esc).join(', ')}.`:`Party: <b>${esc(P[0])}</b>. Packing, job type aur job rate inward se aaye hain; zarurat ho to badal sakte ho.`;
+  cartTot();
+}
+function cartTot(){
+  if(!S.cart.size)return;let tot=0,tb=0,left=0,bad=0,kt=0;
+  document.querySelectorAll('#cRows tr').forEach(tr=>{const c=S.byK.get(tr.dataset.k),x=S.cart.get(tr.dataset.k);if(!c||!x)return;const w=num(x.w),b=bal(c),l=r3(b-w);tot+=w;tb+=b;left+=Math.max(0,l);kt+=num(x.kw);
+    const over=w>b+0.0005||!(w>0);if(over)bad++;
+    tr.querySelector('[data-left]').innerHTML=over?`<span class="tag r">${w>0?'Balance se zyada':'Weight daalo'}</span>`:l<=0.0005?'<span class="tag g">Poora</span>':f3(l)});
+  $('cTitle').textContent=`Tray: ${S.cart.size} coils`;$('cF1').textContent='Total';$('cF2').textContent=f3(tb);$('cF3').textContent=f3(tot);$('cF4').textContent=f3(left);$('cF5').textContent=kt?f3(kt):'';
+  $('dSave').textContent=`Dispatch save karo · ${S.cart.size} coils · ${f3(tot)} MT`;$('dSave').disabled=!!bad;
+}
+$('cRows').addEventListener('input',e=>{const tr=e.target.closest('tr'),f=e.target.dataset.f;if(!tr||!f)return;S.cart.get(tr.dataset.k)[f]=e.target.value;if(f==='w'||f==='kw')cartTot()});
+$('cRows').addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;const k=tr.dataset.k;
+  if(e.target.dataset.full){const c=S.byK.get(k);S.cart.get(k).w=x3(bal(c));tr.querySelector('[data-f=w]').value=x3(bal(c));cartTot()}
+  if(e.target.dataset.x){S.cart.delete(k);cart();render()}});
+$('cClr').addEventListener('click',()=>{S.cart.clear();cart();render()});
+const U=s=>String(s??'').trim().toUpperCase();
+$('dForm').addEventListener('submit',async e=>{e.preventDefault();
+  const E=[...S.cart].map(([k,x])=>[S.byK.get(k),x]).filter(z=>z[0]);if(!E.length)return;
+  for(const[c,x]of E){const w=r3(num(x.w));if(!(w>0))return msg('dM',`${c.c}: dispatch weight daalo.`);if(w>bal(c)+0.0005)return msg('dM',`${c.c}: ${f3(w)} MT balance ${f3(bal(c))} MT se zyada hai. Kuch save nahi hua.`)}
+  const d=$('hD').value;if(!d)return msg('dM','Dispatch date daalo.');
+  const H={truck:U($('hT').value),challan:$('hC').value.trim(),jc:$('hJc').value.trim(),so:$('hSo').value.trim(),inv:$('hInv').value.trim(),rm:$('hRm').value.trim()};
+  const lines=E.map(([c,x])=>{const w=r3(num(x.w));return{k:c.k,c:c.c,p:c.p,i:c.i||'',s:c.s||'',g:c.g||'',l:c.l||'',os:U(x.os),pk:U(x.pk),j:U(x.j),r:String(x.r).trim(),kw:x.kw?r3(num(x.kw)):'',tr:x.tr,sc:x.sc,pw:x.pw,pr:x.pr,pa:U(x.pa),bb:bal(c),w,sig:`${d}|${c.c}|${x3(w)}|${H.challan}`}});
+  const o={id:'D'+Date.now().toString(36).toUpperCase(),at:Date.now(),d,...H,parties:[...new Set(lines.map(l=>l.p))],tot:r3(lines.reduce((a,l)=>a+l.w,0)),st:'ok',lines};
+  $('dSave').disabled=true;sync('Save ho raha hai…');
+  try{await applyLines(lines,1);await putDisp(o);if(!db)rebuild();saved();
+    S.cart.clear();['hT','hC','hJc','hSo','hInv','hRm'].forEach(i=>$(i).value='');hide('dM');done(o);cart();render()}
+  catch(err){msg('dM','Save nahi hua: '+(err?.message||err?.code||'')+'. Dobara try karo.');$('dSave').disabled=false;sync('Save fail')}});
+async function applyLines(lines,sign){
+  const by=new Map();let miss=0;lines.forEach(l=>{const c=S.byK.get(l.k);if(!c){miss++;return}(by.get(c._ch)||by.set(c._ch,[]).get(c._ch)).push(l)});
+  for(const[ch,L]of by){const rows=S.chunks.get(ch).map(x=>({...x}));L.forEach(l=>{const r=rows.find(x=>x.k===l.k);if(r)r.o=Math.max(0,r3((r.o||0)+sign*l.w))});await putChunk(ch,rows)}
+  return miss;
+}
+function done(o){$('dDone').hidden=false;
+  $('dDone').innerHTML=`<h3>✓ Dispatch save: ${esc(o.challan?'Challan '+o.challan:o.id)} · ${o.lines.length} coils · ${f3(o.tot)} MT</h3><p class="note">${esc(o.parties.join(', '))} · ${dmy(o.d)}${o.truck?' · Truck '+esc(o.truck):''}. ${o.lines.filter(l=>l.bb-l.w<=0.0005).length} coils poore nikal gaye, baaki ka balance update ho gaya.</p><div class="row"><button class="btn" data-cp="${o.id}">OUTWARD format copy (B–Z)</button>${dl?`<button class="btn ghost" data-csv="${o.id}">CSV download</button>`:''}</div>`;
+  $('dDone').scrollIntoView({behavior:'smooth',block:'start'})}
+$('dDone').addEventListener('click',e=>rowAct(e,'dM'));
+
+/* ---------- REGISTER ---------- */
+const OH=['Date','Party Name','Item','Coil No.','Input Size','Output Size','Truck No.','Net Weight (MT)','Total Net Weight (MT)','Kata Weight (MT)','Total Kata Weight (MT)','Weight Diff – Kata vs Net (MT)','Packing Type','Job Type','Job Card No.','Challan No.','Job Rate (SLT/CTL)','Trimming / End Cut (MT)','Scrap (MT)','Packing Weight (KG)','Pallet / Packing Rate','SO No.','Pallet A/C','Invoice No.','Remarks'];
+const orows=o=>{const kt=o.lines.reduce((a,l)=>a+(+l.kw||0),0);return o.lines.map((l,i)=>[dmy(o.d),l.p,l.i,l.c,l.s,l.os,l.t??o.truck,x3(l.w),i?'':x3(o.tot),l.kw!==''&&l.kw!=null?x3(l.kw):'',i||!kt?'':x3(kt),l.kw!==''&&l.kw!=null?x3(l.kw-l.w):'',l.pk,l.j,l.jc??o.jc,l.ch??o.challan,l.r,l.tr,l.sc,l.pw,l.pr,l.so??o.so,l.pa,l.inv??o.inv,l.rm??o.rm])};
+function regList(){const q=$('rQ').value.trim().toUpperCase(),f=$('rF').value,t=$('rTo').value,s=$('rS').value;
+  return S.disp.filter(o=>(s==='all'||(s==='cx'?o.st==='cx':o.st!=='cx'))&&(!f||o.d>=f)&&(!t||o.d<=t)&&(!q||[o.challan,o.truck,o.id,o.inv,...o.parties,...o.lines.map(l=>l.c)].join(' ').toUpperCase().includes(q)))}
+function reg(){const A=regList(),mt=A.filter(o=>o.st!=='cx').reduce((a,o)=>a+o.tot,0);
+  $('rTitle').textContent=`Dispatch register: ${A.length} challan · ${f3(mt)} MT`;$('rInfo').textContent=S.disp.length>=1000?'Last 1000 dispatch dikh rahe hain.':'Challan pe click karke coils dekho.';
+  $('rList').innerHTML=A.length?A.slice(0,300).map(o=>`<details class="disp ${o.st==='cx'?'cx':''}"><summary><span><b>${dmy(o.d)} · ${esc(o.challan?'Challan '+o.challan:o.id)}</b>${o.st==='cx'?' <span class="tag r">Cancelled</span>':''}${o.src==='xl'?' <span class="tag">Excel se</span>':''}<br><span class="note">${esc(o.parties.join(', '))}${o.truck?' · '+esc(o.truck):''} · ${o.lines.map(l=>esc(l.c)).join(', ')}</span></span><span class="n"><b>${f3(o.tot)} MT</b><br><span class="note">${o.lines.length} coils</span></span></summary>
+    <div class="in"><div class="tbl" style="max-height:none"><table><thead><tr><th>Coil</th><th>Party</th><th>Item</th><th>Input size</th><th>Output size</th><th>Packing</th><th>Job</th><th>Job rate</th><th class="n">Kata MT</th><th class="n">Pehle bal.</th><th class="n">Dispatch MT</th><th class="n">Bacha</th></tr></thead><tbody>${o.lines.map(l=>`<tr><td><b>${esc(l.c)}</b></td><td>${esc(l.p)}</td><td>${esc(l.i)}</td><td>${esc(l.s)}</td><td>${esc(l.os)}</td><td>${esc(l.pk)}</td><td>${esc(l.j)}</td><td>${esc(l.r)}</td><td class="n">${l.kw!==''&&l.kw!=null?f3(l.kw):''}</td><td class="n">${f3(l.bb)}</td><td class="n"><b>${f3(l.w)}</b></td><td class="n">${l.bb-l.w<=0.0005?'<span class="tag g">Poora</span>':f3(l.bb-l.w)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">${[o.jc&&'Job card '+o.jc,o.so&&'SO '+o.so,o.inv&&'Invoice '+o.inv,o.rm].filter(Boolean).map(esc).join(' · ')}</p>
+    <div class="row"><button class="btn sm" data-cp="${o.id}">OUTWARD format copy</button>${dl?`<button class="btn ghost sm" data-csv="${o.id}">CSV</button>`:''}${o.st!=='cx'?`<button class="btn warn sm" data-cx="${o.id}">Cancel karo (stock wapas)</button>`:''}</div></div></details>`).join(''):'<div class="card empty note">Is filter mein koi dispatch nahi.</div>'}
+['rQ','rF','rTo','rS'].forEach(i=>$(i).addEventListener('input',reg));
+async function rowAct(e,mid){const b=e.target.closest('button');if(!b)return;const o=S.disp.find(x=>x.id===(b.dataset.cp||b.dataset.csv||b.dataset.cx));if(!o)return;
+  if(b.dataset.cp)return copy(orows(o).map(r=>r.join('\t')).join('\n'),mid,`${o.lines.length} rows (OUTWARD B–Z)`);
+  if(b.dataset.csv)return save(`Dispatch ${o.challan||o.id} ${o.d}.csv`,[OH,...orows(o)],mid);
+  if(b.dataset.cx){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Pakka cancel? Dobara dabao';return}
+    b.disabled=true;sync('Save ho raha hai…');
+    try{const miss=await applyLines(o.lines,-1);await putDisp({...o,st:'cx',cxAt:Date.now()});if(!db)rebuild();saved();msg(mid,`Dispatch cancel: ${f3(o.tot)} MT stock mein wapas.`+(miss?` ${miss} coils ab stock list mein nahi the.`:''),1);render()}
+    catch(err){msg(mid,'Cancel nahi hua: '+(err?.message||''));sync('Save fail');b.disabled=false}}}
+$('rList').addEventListener('click',e=>rowAct(e,'rM'));
+const regRows=()=>regList().filter(o=>o.st!=='cx').slice().reverse().flatMap(orows);
+$('rCopy').addEventListener('click',()=>copy(regRows().map(r=>r.join('\t')).join('\n'),'rM','Register ke rows'));
+$('rCsv').addEventListener('click',()=>save(`Dispatch register ${TODAY}.csv`,[OH,...regRows()],'rM'));
+
+/* ---------- IMPORT ---------- */
+function mapH(H,F){const N=H.map(norm),used=new Set(),m={};for(const[f,,al]of F)for(const a of al){const x=N.findIndex((n,j)=>n===a&&!used.has(j));if(x>=0){m[f]=x;used.add(x);break}}return m}
+function check(){
+  const lines=$('pT').value.split(/\r?\n/).filter(l=>l.trim());S.stage=null;$('pGo').hidden=true;$('pMap').innerHTML='';
+  if(lines.length<2)return msg('pM','Header row aur kam se kam ek data row paste karo.');
+  let hi=-1,H=[];for(let i=0;i<Math.min(12,lines.length);i++){const h=lines[i].split('\t');if(h.some(x=>['COILNO','COILNUMBER','COIL','COILID','BATCHNO'].includes(norm(x)))){hi=i;H=h;break}}
+  if(hi<0)return msg('pM','Header mein "Coil No" column nahi mila. Header row bhi copy karo.');
+  const N=H.map(norm);let kind=document.querySelector('[name=kind]:checked').value;
+  if(kind==='auto')kind=N.some(n=>['OUTPUTSIZE','CHALLANNO','JOBCARDNO','INVOICENO','PALLETAC','JOBCARD','CHALLAN'].includes(n))?'out':'in';
+  const F=kind==='in'?IF:OF,m=mapH(H,F);
+  const need=[];if(kind==='in'&&m.p==null)need.push('Party Name');if(m.n==null&&m.b==null)need.push(kind==='in'?'Net Weight ya Balance':'Net Weight');
+  if(kind==='out'&&m.d==null)need.push('Date');
+  if(need.length)return msg('pM','Ye column nahi mile: '+need.join(', '));
+  const raw=lines.slice(hi+1).map(l=>{const v=l.split('\t'),o={};for(const f in m)o[f]=(v[m[f]]||'').trim();return o});
+  const rows=kind==='in'?valIn(raw):valOut(raw);
+  S.stage={kind,rows};
+  const lbl=Object.fromEntries(F.map(x=>[x[0],x[1]]));
+  $('pMap').innerHTML=`<p class="note" style="margin:10px 0 0">Pehchana: <b>${kind==='in'?'INWARD / stock':'OUTWARD'}</b> data. Column match:</p><div class="map">`+Object.keys(m).map(f=>`<span><b>${esc(H[m[f]].trim())}</b> → ${esc(lbl[f])}</span>`).join('')+H.filter((h,i)=>h.trim()&&!Object.values(m).includes(i)).map(h=>`<span class="x">${esc(h.trim())}</span>`).join('')+'</div>';
+  $('pModes').hidden=kind!=='in';$('pGo').hidden=false;drawStage();
+}
+function valIn(raw){
+  const ws=raw.map(o=>num(o.b||o.n)).filter(x=>x>0).sort((a,b)=>a-b),kg=ws.length&&ws[ws.length>>1]>200;
+  const seen=new Set();
+  return raw.map(o=>{const c=U(o.c),p=U(o.p).replace(/\s+/g,' ');
+    let n=num(o.n),b=o.b!=null&&o.b!==''?num(o.b):null,out=num(o.o),gw=num(o.gw),kw=num(o.kw);if(kg){n/=1000;if(b!=null)b/=1000;out/=1000;gw/=1000;kw/=1000}
+    if(b!=null){if(!(n>0))n=b;out=Math.max(0,n-b)}
+    let s=U(o.s),[th,w]=dims(s);if(o.th)th=String(num(o.th)||o.th);if(o.w)w=String(num(o.w)||o.w);if(!s&&th&&w)s=th+'X'+w;
+    const r={k:uid(),d:pd(o.d),c,p,s,th,w,n:r3(n),o:r3(out),gw:gw?r3(gw):'',kw:kw?r3(kw):''};
+    ['e','i','g','t','pk','j','r','l','jo','kv','rm'].forEach(f=>r[f]=['r','rm','e'].includes(f)?(o[f]||''):U(o[f]));
+    const key=p+'|'+c,ex=findCoil(p,c);r.ex=ex?ex.k:'';
+    r.why=!c?'Coil no. khaali':/TOTAL/.test(c+' '+p)?'Total row':!p?'Party khaali':!(n>0)?'Weight khaali':seen.has(key)?'Paste mein duplicate':'';
+    if(!r.why&&!ex&&r3(n-out)<=0.0005)r.why='Balance 0';
+    if(!r.why)seen.add(key);return r});
+}
+function findCoil(p,c){const A=S.coils.filter(x=>x.p===p&&x.c.toUpperCase()===c);return A.find(x=>bal(x)>0.0005)||A[0]||null}
+function valOut(raw){
+  const rem=new Map(),sigs=new Set(S.disp.filter(o=>o.st!=='cx').flatMap(o=>o.lines.map(l=>l.sig)).filter(Boolean));
+  return raw.map(o=>{const c=U(o.c),p=U(o.p).replace(/\s+/g,' '),d=pd(o.d),w=r3(num(o.n)),ch=(o.ch||'').trim();
+    let all=S.coils.filter(x=>x.c.toUpperCase()===c);if(p)all=all.filter(x=>x.p===p);
+    const coil=all.length===1?all[0]:all.sort((a,b)=>bal(b)-bal(a))[0];
+    const left=coil?(rem.has(coil.k)?rem.get(coil.k):bal(coil)):0,sig=`${d}|${c}|${x3(w)}|${ch}`;
+    const why=!c?'Coil no. khaali':/TOTAL/.test(c)?'Total row':!coil?'Coil stock mein nahi':!p&&new Set(all.map(x=>x.p)).size>1?'Party column bharo':!d?'Date galat ya khaali':!(w>0)?'Net wt khaali':sigs.has(sig)?'Pehle se register mein':w>left+0.0005?`Balance ${f3(left)} MT se zyada`:'';
+    if(!why){rem.set(coil.k,r3(left-w));sigs.add(sig)}
+    return{v:o,coil,c,p:coil?coil.p:p,d,w,ch,sig,bb:left,why}});
+}
+function drawStage(){const S2=S.stage;if(!S2)return;
+  if(S2.kind==='in'){const mode=document.querySelector('[name=pmode]:checked').value,R=S2.rows;
+    const st=r=>r.why||(mode==='add'&&r.ex?'Pehle se stock mein':''),ok=R.filter(r=>!st(r)),upd=mode==='merge'?ok.filter(r=>r.ex).length:0;
+    msg('pM',`${R.length} rows mile: ${ok.length} sahi, ${R.length-ok.length} chhode jayenge.${mode==='merge'?` ${ok.length-upd} naye coils, ${upd} purane coils ki details bharengi (balance/dispatch waise hi).`:''}${mode==='rep'?' Purana stock hat jayega.':''}`,ok.length?1:0);
+    $('pDo').textContent=mode==='rep'?`Stock replace karo: ${ok.length} coils`:mode==='add'?`${ok.length} naye coils jodo`:`Import karo: ${ok.length-upd} naye + ${upd} update`;$('pDo').disabled=!ok.length;$('pDo').dataset.c='';
+    $('pTbl').innerHTML=`<table><thead><tr><th>Status</th><th>Coil</th><th>Party</th><th>Date</th><th>Item</th><th>Input size</th><th>Grade</th><th>Truck</th><th class="n">Net MT</th><th class="n">Kata MT</th><th>Packing</th><th>Job type</th><th>Job rate</th><th>Loc</th><th>Job order</th><th class="n">Balance MT</th></tr></thead><tbody>${R.slice(0,400).map(r=>{const w=st(r);return`<tr class="${w?'no':''}"><td>${w?`<span class="tag o">${esc(w)}</span>`:r.ex&&mode==='merge'?'<span class="tag">Update</span>':'<span class="tag g">Naya</span>'}</td><td><b>${esc(r.c)}</b></td><td>${esc(r.p)}</td><td>${dmy(r.d)}</td><td>${esc(r.i)}</td><td>${esc(r.s)}</td><td>${esc(r.g)}</td><td>${esc(r.t)}</td><td class="n">${f3(r.n)}</td><td class="n">${r.kw?f3(r.kw):''}</td><td>${esc(r.pk)}</td><td>${esc(r.j)}</td><td>${esc(r.r)}</td><td>${esc(r.l)}</td><td>${esc(r.jo)}</td><td class="n">${f3(r.n-r.o)}</td></tr>`}).join('')}</tbody></table>`;
+  }else{const R=S2.rows,ok=R.filter(r=>!r.why),g=new Set(ok.map(r=>r.d+'|'+r.ch+'|'+U(r.v.t)));
+    msg('pM',`${R.length} outward rows: ${ok.length} sahi (${f3(ok.reduce((a,r)=>a+r.w,0))} MT, ${g.size} challan), ${R.length-ok.length} chhode jayenge.`,ok.length?1:0);
+    $('pDo').textContent=`${ok.length} rows stock se ghatao + register mein jodo`;$('pDo').disabled=!ok.length;
+    $('pTbl').innerHTML=`<table><thead><tr><th>Status</th><th>Date</th><th>Coil</th><th>Party</th><th>Challan</th><th>Truck</th><th>Output size</th><th class="n">Balance MT</th><th class="n">Out MT</th><th class="n">Bachega</th></tr></thead><tbody>${R.slice(0,400).map(r=>`<tr class="${r.why?'no':''}"><td>${r.why?`<span class="tag o">${esc(r.why)}</span>`:'<span class="tag g">Sahi</span>'}</td><td>${dmy(r.d)}</td><td><b>${esc(r.c)}</b></td><td>${esc(r.p)}</td><td>${esc(r.ch)}</td><td>${esc(r.v.t)}</td><td>${esc(r.v.os)}</td><td class="n">${r.coil?f3(r.bb):''}</td><td class="n">${f3(r.w)}</td><td class="n">${r.why?'':f3(r.bb-r.w)}</td></tr>`).join('')}</tbody></table>`}
+}
+document.querySelectorAll('[name=pmode]').forEach(x=>x.addEventListener('change',drawStage));
+document.querySelectorAll('[name=kind]').forEach(x=>x.addEventListener('change',()=>{if(S.stage)check()}));
+$('pC').addEventListener('click',check);
+$('pX').addEventListener('click',()=>{$('pT').value='';S.stage=null;$('pGo').hidden=true;$('pMap').innerHTML='';hide('pM')});
+const clean=r=>{const o={...r};['why','ex','_ch'].forEach(k=>delete o[k]);return o};
+async function addRows(rows){let rest=rows.slice();const ids=[...S.chunks.keys()].sort(),last=ids.at(-1);
+  if(last){const cur=S.chunks.get(last).map(x=>({...x})),room=CH-cur.length;if(room>0&&rest.length){await putChunk(last,cur.concat(rest.slice(0,room)));rest=rest.slice(room)}}
+  let nx=ids.length?parseInt(ids.at(-1).slice(1))+1:0;while(rest.length){await putChunk('c'+String(nx++).padStart(3,'0'),rest.slice(0,CH));rest=rest.slice(CH)}}
+async function importIn(R,mode){
+  const st=r=>r.why||(mode==='add'&&r.ex),ok=R.filter(r=>!st(r));
+  if(mode==='rep'){const rows=ok.map(clean),ids=[];for(let i=0;i<rows.length;i+=CH){const id='c'+String(i/CH).padStart(3,'0');ids.push(id);await putChunk(id,rows.slice(i,i+CH))}
+    for(const id of [...S.chunks.keys()])if(!ids.includes(id))await delChunk(id);return[ok.length,0]}
+  const upd=mode==='merge'?ok.filter(r=>r.ex):[],neu=ok.filter(r=>!(mode==='merge'&&r.ex));
+  if(upd.length){const by=new Map();upd.forEach(r=>{const c=S.byK.get(r.ex);if(c)(by.get(c._ch)||by.set(c._ch,[]).get(c._ch)).push(r)});
+    for(const[ch,L]of by){const rows=S.chunks.get(ch).map(x=>({...x}));L.forEach(r=>{const x=rows.find(y=>y.k===r.ex);if(!x)return;for(const f of [...TXT,'d','gw','kw'])if(r[f]!==''&&r[f]!=null)x[f]=r[f];if(r.n>0)x.n=r.n;if(x.o>x.n)x.o=x.n});await putChunk(ch,rows)}}
+  if(neu.length)await addRows(neu.map(clean));
+  return[neu.length,upd.length];
+}
+async function importOut(R){
+  const ok=R.filter(r=>!r.why),G=new Map();ok.forEach(r=>{const g=r.d+'|'+r.ch+'|'+U(r.v.t);(G.get(g)||G.set(g,[]).get(g)).push(r)});
+  const docs=[...G.values()].map((L,gi)=>{const v=L[0].v;const lines=L.map(r=>({k:r.coil.k,c:r.coil.c,p:r.coil.p,i:U(r.v.i)||r.coil.i||'',s:U(r.v.s)||r.coil.s||'',g:r.coil.g||'',l:r.coil.l||'',os:U(r.v.os),pk:U(r.v.pk)||r.coil.pk||'',j:U(r.v.j)||r.coil.j||'',r:r.v.r||r.coil.r||'',kw:r.v.kw?r3(num(r.v.kw)):'',tr:r.v.tr||'',sc:r.v.sc||'',pw:r.v.pw||'',pr:r.v.pr||'',pa:U(r.v.pa),jc:r.v.jc||'',so:r.v.so||'',inv:r.v.inv||'',rm:r.v.rm||'',t:U(r.v.t),ch:r.ch,bb:r.bb,w:r.w,sig:r.sig}));
+    return{id:'X'+Date.now().toString(36).toUpperCase()+gi.toString(36),at:Date.now()-gi,d:L[0].d,truck:U(v.t),challan:L[0].ch,jc:v.jc||'',so:v.so||'',inv:v.inv||'',rm:v.rm||'',parties:[...new Set(lines.map(l=>l.p))],tot:r3(lines.reduce((a,l)=>a+l.w,0)),st:'ok',src:'xl',lines}});
+  await applyLines(docs.flatMap(o=>o.lines),1);
+  for(let i=0;i<docs.length;i++){sync(`Register save: ${i+1}/${docs.length}`);await putDisp(docs[i])}
+  return[ok.length,docs.length];
+}
+$('pDo').addEventListener('click',async()=>{const S2=S.stage;if(!S2)return;const mode=document.querySelector('[name=pmode]:checked').value;
+  if(S2.kind==='in'&&mode==='rep'&&S.coils.length&&$('pDo').dataset.c!=='1'){$('pDo').dataset.c='1';$('pDo').textContent='Pakka? Purana stock hat jayega. Dobara dabao';return}
+  $('pDo').disabled=true;sync('Save ho raha hai…');
+  try{if(S2.kind==='in'){const[a,b]=await importIn(S2.rows,mode);msg('pM',`Ho gaya: ${a} naye coils jude${b?`, ${b} purane coils ki details bhari`:''}.`,1)}
+    else{const[a,b]=await importOut(S2.rows);msg('pM',`Ho gaya: ${a} outward rows stock se ghate, ${b} challan register mein jude.`,1)}
+    if(!db)rebuild();saved();S.stage=null;$('pGo').hidden=true;$('pT').value='';$('pMap').innerHTML='';render()}
+  catch(e){msg('pM','Save nahi hua: '+(e?.message||e?.code||'')+'. Dobara try karo.');$('pDo').disabled=false;sync('Save fail')}});
+$('seedB').addEventListener('click',async()=>{if(S.coils.length&&$('seedB').dataset.c!=='1'){$('seedB').dataset.c='1';$('seedB').textContent='Pakka? Abhi ka stock hat jayega. Dobara dabao';return}
+  try{const d=await(await fetch('stock.json')).json();const rows=d.map(x=>{const[th,w]=dims(x.s);return{k:uid(),e:x.e||'',d:x.d||'',p:x.p,i:x.i||'',c:x.c,s:x.s||'',th,w,n:r3(x.n),o:r3(x.o),j:x.j||'',l:x.l||''}}).filter(r=>r.n-r.o>0.0005);
+    sync('Save ho raha hai…');const ids=[];for(let i=0;i<rows.length;i+=CH){const id='c'+String(i/CH).padStart(3,'0');ids.push(id);await putChunk(id,rows.slice(i,i+CH))}for(const id of [...S.chunks.keys()])if(!ids.includes(id))await delChunk(id);
+    if(!db)rebuild();saved();msg('pM',`${rows.length} preview coils load hue (inke Item/Size/Packing khaali hain).`,1);$('seedB').dataset.c='';$('seedB').textContent='Pichla preview stock load karo';render()}catch(e){msg('pM','Preview stock load nahi hua.')}});
+
+/* ---------- SUMMARY ---------- */
+function sum(){const A=live(),m={};A.forEach(c=>{const p=m[c.p]||(m[c.p]={p:c.p,n:0,mt:0,on:0,omt:0,old:0});const b=bal(c),a=age(c.d)||0;p.n++;p.mt+=b;if(a>60){p.on++;p.omt+=b}p.old=Math.max(p.old,a)});
+  const g=Object.values(m).sort((a,b)=>b.mt-a.mt),mx=g[0]?.mt||1,tot=g.reduce((a,p)=>a+p.mt,0);
+  $('uTitle').textContent=`Stock summary: ${g.length} parties · ${f3(tot)} MT`;
+  $('uP').innerHTML=g.slice(0,15).map(p=>`<div class="r" data-p="${esc(p.p)}"><span class="nm" title="${esc(p.p)}">${esc(p.p)}</span><div class="t"><span style="width:${(p.mt-p.omt)/mx*100}%"></span><span class="o" style="width:${p.omt/mx*100}%"></span></div><span class="n">${f3(p.mt)}</span></div>`).join('')||'<p class="note">Stock khaali.</p>';
+  const I=[...new Set(A.map(c=>c.i||'–'))].sort(),J=[...new Set(A.map(c=>c.j||'–'))].sort(),cl=(i,j)=>A.filter(c=>(c.i||'–')===i&&(c.j||'–')===j).reduce((a,c)=>a+bal(c),0);
+  $('uI').innerHTML=`<table><thead><tr><th>Item</th>${J.map(j=>`<th class="n">${esc(j)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${I.map(i=>`<tr><td><b>${esc(i)}</b></td>${J.map(j=>{const v=cl(i,j);return`<td class="n">${v?f3(v):'–'}</td>`}).join('')}<td class="n"><b>${f3(A.filter(c=>(c.i||'–')===i).reduce((a,c)=>a+bal(c),0))}</b></td></tr>`).join('')}</tbody></table>`;
+  $('uT').innerHTML=`<table><thead><tr><th>Party</th><th class="n">Coils</th><th class="n">Balance MT</th><th class="n">60+ coils</th><th class="n">60+ MT</th><th class="n">Sabse purana (din)</th></tr></thead><tbody>${g.map(p=>`<tr class="ck ${p.on?'old':''}" data-p="${esc(p.p)}"><td>${esc(p.p)}</td><td class="n">${p.n}</td><td class="n">${f3(p.mt)}</td><td class="n">${p.on||'–'}</td><td class="n">${p.omt?f3(p.omt):'–'}</td><td class="n">${p.old}</td></tr>`).join('')}</tbody><tfoot><tr><td>GRAND TOTAL</td><td class="n">${A.length}</td><td class="n">${f3(tot)}</td><td class="n">${g.reduce((a,p)=>a+p.on,0)}</td><td class="n">${f3(g.reduce((a,p)=>a+p.omt,0))}</td><td></td></tr></tfoot></table>`}
+['uP','uT'].forEach(id=>$(id).addEventListener('click',e=>{const r=e.target.closest('[data-p]');if(!r)return;$('fClr').click();tab('stock');$('fP').value=r.dataset.p;stock()}));
+
+/* ---------- start ---------- */
+(async()=>{
+  try{dl=await window.claude?.use('downloads')}catch{}
+  if(dl){$('sCsv').hidden=false;$('rCsv').hidden=false}
+  try{db=await window.claude?.use('db')}catch{db=null}
+  if(!db){S.ready=true;sync('Save band: data sirf is page mein');$('foot').textContent='Save abhi kaam nahi kar raha (sign in karke claude.ai pe kholo). Reload karne pe yahan ki entries chali jayengi.';render();return}
+  $('foot').textContent='Stock aur dispatch apne aap save hote hain. Jinke saath ye page share hai, unko bhi same data dikhega.';
+  let f1=0,f2=0;const tm=setTimeout(()=>{if(!(f1&&f2))sync('Data abhi tak nahi pahuncha… internet check karo')},10000);
+  db.collection('stock').onSnapshot(s=>{S.chunks=new Map(s.docs.map(d=>[d.id,(d.data().rows||[])]));rebuild();if(!s.metadata.fromCache)f1=1;if(f1&&f2)clearTimeout(tm);if(!s.metadata.hasPendingWrites)sync('Saved · live');S.ready=true;render()},e=>{sync('Stock load nahi hua: '+e.code);S.ready=true;render()});
+  db.collection('dispatches').orderBy('at','desc').limit(1000).onSnapshot(s=>{S.disp=s.docs.map(d=>({...d.data(),id:d.id}));if(!s.metadata.fromCache)f2=1;if(f1&&f2)clearTimeout(tm);render()},e=>sync('Register load nahi hua: '+e.code));
+})();
+}
+</script>
+</body>
+</html>
